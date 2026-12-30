@@ -595,6 +595,7 @@ AddNonTunnelBlockFiltersTx
 		goto Cleanup;
 	}
 
+	RtlZeroMemory(&filter.filterKey, sizeof(filter.filterKey));
 	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Inbound IPv4)");
 	filter.layerKey = FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4;
 	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV4_RECV_KEY;
@@ -621,6 +622,7 @@ AddNonTunnelBlockFiltersTx
 		filter.numFilterConditions = 2;
 	}
 
+	RtlZeroMemory(&filter.filterKey, sizeof(filter.filterKey));
 	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Outbound IPv6)");
 	filter.layerKey = FWPM_LAYER_ALE_AUTH_CONNECT_V6;
 	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_CONN_KEY;
@@ -632,6 +634,7 @@ AddNonTunnelBlockFiltersTx
 		goto Cleanup;
 	}
 
+	RtlZeroMemory(&filter.filterKey, sizeof(filter.filterKey));
 	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Inbound IPv6)");
 	filter.layerKey = FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6;
 	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_RECV_KEY;

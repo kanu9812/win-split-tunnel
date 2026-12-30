@@ -396,4 +396,13 @@ IsEmpty
 	return FALSE != RtlIsGenericTableEmptyAvl(&Context->Tree);
 }
 
+SIZE_T
+NumEntries
+(
+	CONTEXT *Context
+)
+{
+	return RtlNumberGenericTableElementsAvl(&Context->Tree);
+}
+
 } // namespace procregistry

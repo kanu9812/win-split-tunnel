@@ -1117,14 +1117,25 @@ CalloutBlockSplitApps
 
 	auto context = *(CONTEXT**)Filter->providerContext->dataBuffer->data;
 
+	//
+	// In include mode this callout is the kill switch: a hard permit from a higher
+	// weighted sublayer must not let an included app out of the tunnel. A block is a
+	// veto and may be applied without the write right, so classify regardless.
+	//
+
 	if (0 == (ClassifyOut->rights & FWPS_RIGHT_ACTION_WRITE))
 	{
-		DbgPrint("Aborting auth processing because hard permit/block already applied\n");
+		if (context->TunnelMode != ST_TUNNEL_MODE_INCLUDE)
+		{
+			DbgPrint("Aborting auth processing because hard permit/block already applied\n");
 
-		return;
+			return;
+		}
 	}
-
-	ClassificationReset(ClassifyOut);
+	else
+	{
+		ClassificationReset(ClassifyOut);
+	}
 
 	if (!FWPS_IS_METADATA_FIELD_PRESENT(MetaValues, FWPS_METADATA_FIELD_PROCESS_ID))
 	{

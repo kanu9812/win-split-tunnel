@@ -159,4 +159,10 @@ IsEmpty
 	CONTEXT *Context
 );
 
+SIZE_T
+NumEntries
+(
+	CONTEXT *Context
+);
+
 } // namespace procregistry

@@ -239,8 +239,14 @@ PropagateApplyTargetSettings
         // In the current state of changing settings,
         // we have to follow the ancestry all the way to the root.
         //
+        // User mode supplies the initial parent links, and those may form a cycle when
+        // PIDs have been recycled. No ancestry is deeper than the number of processes,
+        // so bound the walk by that and never spin with the state lock held.
+        //
 
-        for (;;)
+        const auto maxDepth = procregistry::NumEntries(context->ProcessRegistry.Instance);
+
+        for (SIZE_T depth = 0; depth < maxDepth; ++depth)
         {
             const auto parent = procregistry::GetParentEntry(context->ProcessRegistry.Instance, currentEntry);
 
@@ -496,6 +502,32 @@ SyncProcessRegistry
     //
 
     procregistry::ForEach(Context->ProcessRegistry.Instance, RealizeAnnounceSettingsChange, Context);
+
+    //
+    // The reauthorization above may have run before the new split status was realized,
+    // letting an existing flow of a now-included app pass outside the tunnel. In include
+    // mode that is a leak, so reauthorize once more against the realized status.
+    //
+
+    if (ForceAleReauthorization && Context->TunnelMode == ST_TUNNEL_MODE_INCLUDE)
+    {
+        auto s2 = firewall::TransactionBegin(Context->Firewall);
+
+        if (NT_SUCCESS(s2))
+        {
+            s2 = firewall::TransactionCommit(Context->Firewall, true);
+
+            if (!NT_SUCCESS(s2))
+            {
+                firewall::TransactionAbort(Context->Firewall);
+            }
+        }
+
+        if (!NT_SUCCESS(s2))
+        {
+            DbgPrint("Could not force post-realization ALE reauthorization: 0x%X\n", s2);
+        }
+    }
 
     return STATUS_SUCCESS;
 

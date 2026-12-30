@@ -25,7 +25,7 @@
     <MinimumVisualStudioVersion>12.0</MinimumVisualStudioVersion>
     <Configuration>Debug</Configuration>
     <Platform Condition="'$(Platform)' == ''">Win32</Platform>
-    <RootNamespace>mullvad_split_tunnel</RootNamespace>
+    <RootNamespace>openvpn_app_tunnel</RootNamespace>
     <WindowsTargetPlatformVersion>$(LatestTargetPlatformVersion)</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
@@ -128,7 +128,7 @@
       <Command>scripts\fixup-driver-package.bat "$(OutDir)"</Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)mullvad-split-tunnel.inf" "$(OutDir)mullvad-split-tunnel.inf"</Command>
+      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)openvpn-app-tunnel.inf" "$(OutDir)openvpn-app-tunnel.inf"</Command>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -147,7 +147,7 @@
       <Command>scripts\fixup-driver-package.bat "$(OutDir)"</Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)mullvad-split-tunnel.inf" "$(OutDir)mullvad-split-tunnel.inf"</Command>
+      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)openvpn-app-tunnel.inf" "$(OutDir)openvpn-app-tunnel.inf"</Command>
     </PreBuildEvent>
     <Inf>
       <TimeStamp>0.0.0.1</TimeStamp>
@@ -168,7 +168,7 @@
       <Command>scripts\fixup-driver-package.bat "$(OutDir)"</Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)mullvad-split-tunnel.inf" "$(OutDir)mullvad-split-tunnel.inf"</Command>
+      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)openvpn-app-tunnel.inf" "$(OutDir)openvpn-app-tunnel.inf"</Command>
     </PreBuildEvent>
     <Inf>
       <TimeStamp>0.0.0.1</TimeStamp>
@@ -193,7 +193,7 @@
       <Command>scripts\fixup-driver-package.bat "$(OutDir)"</Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)mullvad-split-tunnel.inf" "$(OutDir)mullvad-split-tunnel.inf"</Command>
+      <Command>scripts\clean-driver-package.bat "$(OutDir)" &amp;&amp; scripts\custom-stampinf.bat "$(InfToolPath)stampinf.exe" $(InfArch) $(KMDF_VERSION_MAJOR).$(KMDF_VERSION_MINOR) "$(IntDir)openvpn-app-tunnel.inf" "$(OutDir)openvpn-app-tunnel.inf"</Command>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -222,7 +222,7 @@
     <ClCompile Include="validation.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <Inf Include="mullvad-split-tunnel.inf" />
+    <Inf Include="openvpn-app-tunnel.inf" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="containers\procregistry.h" />
@@ -234,6 +234,7 @@
     <ClInclude Include="defs\queryprocess.h" />
     <ClInclude Include="defs\state.h" />
     <ClInclude Include="defs\sublayer.h" />
+    <ClInclude Include="defs\initialize.h" />
     <ClInclude Include="defs\types.h" />
     <ClInclude Include="devicecontext.h" />
     <ClInclude Include="eventing\builder.h" />

@@ -53,7 +53,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <Inf Include="mullvad-split-tunnel.inf" />
+    <Inf Include="openvpn-app-tunnel.inf" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="public.h" />
@@ -160,6 +160,9 @@
     </ClInclude>
     <ClInclude Include="win64guard.h" />
     <ClInclude Include="defs\sublayer.h">
+      <Filter>defs</Filter>
+    </ClInclude>
+    <ClInclude Include="defs\initialize.h">
       <Filter>defs</Filter>
     </ClInclude>
   </ItemGroup>

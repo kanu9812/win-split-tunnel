@@ -10,7 +10,7 @@ pushd %OUTPUT_DIR%
 
 echo Copying debug info into driver package
 
-copy /y /b mullvad-split-tunnel.pdb mullvad-split-tunnel\
+copy /y /b openvpn-app-tunnel.pdb openvpn-app-tunnel\
 
 :: Some silly component somewhere will insist on always including the KMDF Co-installer.
 :: There appears to be no way of suppressing this using configuration changes.
@@ -18,7 +18,7 @@ copy /y /b mullvad-split-tunnel.pdb mullvad-split-tunnel\
 
 echo Removing WDF Co-installer from driver package
 
-del "mullvad-split-tunnel\wdfcoinstaller*.dll"
+del "openvpn-app-tunnel\wdfcoinstaller*.dll"
 
 popd
 

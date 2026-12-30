@@ -10,7 +10,7 @@
 // IOCTL_ST_INITIALIZE:
 //
 // Initialize driver subsystems.
-// Input: ST_SUBLAYER_GUIDS containing baseline and DNS sublayer GUIDs.
+// Input: ST_INITIALIZE containing baseline and DNS sublayer GUIDs, and the tunnel mode.
 //
 #define IOCTL_ST_INITIALIZE \
 	CTL_CODE(ST_DEVICE_TYPE, 1, METHOD_BUFFERED, FILE_ANY_ACCESS)

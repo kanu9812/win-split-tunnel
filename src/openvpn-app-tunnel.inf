@@ -1,5 +1,5 @@
 ;
-; mullvad-split-tunnel.inf
+; openvpn-app-tunnel.inf
 ;
 
 [Version]
@@ -7,7 +7,7 @@ Signature="$WINDOWS NT$"
 Class=WFPCALLOUTS
 ClassGuid={57465043-616C-6C6F-7574-5F636C617373}
 Provider=%ManufacturerName%
-CatalogFile=mullvad-split-tunnel.cat
+CatalogFile=openvpn-app-tunnel.cat
 PnpLockdown=1
 DriverVer=
 
@@ -27,7 +27,7 @@ HKR,,Icon,,-5
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-mullvad-split-tunnel.sys  = 1,,
+openvpn-app-tunnel.sys  = 1,,
 
 ;*****************************************
 ; Install Section
@@ -37,30 +37,30 @@ mullvad-split-tunnel.sys  = 1,,
 %ManufacturerName%=Standard,NT$ARCH$.10.0
 
 [Standard.NT$ARCH$.10.0]
-%mullvad-split-tunnel.DeviceDesc%=mullvad-split-tunnel_Device, Root\mullvad-split-tunnel
+%openvpn-app-tunnel.DeviceDesc%=openvpn-app-tunnel_Device, Root\openvpn-app-tunnel
 
-[mullvad-split-tunnel_Device.NT]
+[openvpn-app-tunnel_Device.NT]
 CopyFiles=Drivers_Dir
 
 [Drivers_Dir]
-mullvad-split-tunnel.sys
+openvpn-app-tunnel.sys
 
 ;-------------- Service installation
-[mullvad-split-tunnel_Device.NT.Services]
-AddService = mullvad-split-tunnel,%SPSVCINST_ASSOCSERVICE%, mullvad-split-tunnel_Service_Inst
+[openvpn-app-tunnel_Device.NT.Services]
+AddService = openvpn-app-tunnel,%SPSVCINST_ASSOCSERVICE%, openvpn-app-tunnel_Service_Inst
 
-; -------------- mullvad-split-tunnel driver install sections
-[mullvad-split-tunnel_Service_Inst]
-DisplayName    = %mullvad-split-tunnel.SVCDESC%
+; -------------- openvpn-app-tunnel driver install sections
+[openvpn-app-tunnel_Service_Inst]
+DisplayName    = %openvpn-app-tunnel.SVCDESC%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %12%\mullvad-split-tunnel.sys
+ServiceBinary  = %12%\openvpn-app-tunnel.sys
 
 [Strings]
 SPSVCINST_ASSOCSERVICE= 0x00000002
-ManufacturerName="Mullvad AB"
-ClassName="Mullvad Split Tunnel"
-DiskName = "Mullvad Split Tunnel Installation Disk"
-mullvad-split-tunnel.DeviceDesc = "Mullvad Split Tunnel Device"
-mullvad-split-tunnel.SVCDESC = "Mullvad Split Tunnel Service"
+ManufacturerName="OpenVPN App Tunnel"
+ClassName="OpenVPN App Tunnel"
+DiskName = "OpenVPN App Tunnel Installation Disk"
+openvpn-app-tunnel.DeviceDesc = "OpenVPN App Tunnel Device"
+openvpn-app-tunnel.SVCDESC = "OpenVPN App Tunnel Service"

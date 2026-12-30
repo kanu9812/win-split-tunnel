@@ -4,6 +4,7 @@
 #include "../ipaddr.h"
 #include "../defs/types.h"
 #include "../defs/sublayer.h"
+#include "../defs/initialize.h"
 #include "../procbroker/procbroker.h"
 #include "../eventing/eventing.h"
 
@@ -57,7 +58,8 @@ Initialize
 	const CALLBACKS *Callbacks,
 	procbroker::CONTEXT *ProcessEventBroker,
 	eventing::CONTEXT *Eventing,
-	const ST_SUBLAYER_GUIDS *SublayerGuids
+	const ST_SUBLAYER_GUIDS *SublayerGuids,
+	ST_TUNNEL_MODE TunnelMode
 );
 
 NTSTATUS

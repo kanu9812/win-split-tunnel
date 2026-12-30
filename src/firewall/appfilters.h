@@ -20,7 +20,8 @@ Initialize
 (
 	HANDLE WfpSession,
 	void **Context,
-	const GUID *BaselineSublayerKey
+	const GUID *BaselineSublayerKey,
+	bool IncludeMode
 );
 
 void
@@ -55,6 +56,9 @@ TransactionAbort
 //
 // This is used to block existing connections inside the tunnel for applications that are 
 // just now being split.
+//
+// In include mode the filters instead block the application's connections outside the tunnel,
+// and both tunnel addresses may be NULL (tunnel down).
 //
 // All available tunnel addresses must be provided.
 //

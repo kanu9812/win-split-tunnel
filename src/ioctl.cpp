@@ -6,6 +6,7 @@
 #include "defs/config.h"
 #include "defs/process.h"
 #include "defs/queryprocess.h"
+#include "defs/initialize.h"
 #include "validation.h"
 #include "eventing/eventing.h"
 #include "eventing/builder.h"
@@ -24,7 +25,7 @@ namespace
 //
 enum class MIN_REQUEST_SIZE
 {
-	INITIALIZE = sizeof(ST_SUBLAYER_GUIDS),
+	INITIALIZE = sizeof(ST_INITIALIZE),
 	SET_CONFIGURATION = sizeof(ST_CONFIGURATION_HEADER),
 	GET_CONFIGURATION = sizeof(SIZE_T),
 	REGISTER_PROCESSES = sizeof(ST_PROCESS_DISCOVERY_HEADER),
@@ -35,9 +36,16 @@ enum class MIN_REQUEST_SIZE
     QUERY_PROCESS_RESPONSE = sizeof(ST_QUERY_PROCESS_RESPONSE),
 };
 
-bool VpnActive(const ST_IP_ADDRESSES *IpAddresses)
+//
+// Whether a registered configuration should be enforced.
+//
+// Include mode is always enforced so selected apps stay blocked while the tunnel is down.
+//
+bool VpnActive(const ST_DEVICE_CONTEXT *Context, const ST_IP_ADDRESSES *IpAddresses)
 {
-    return ip::ValidTunnelIpv4Address(IpAddresses) || ip::ValidTunnelIpv6Address(IpAddresses);
+    return Context->TunnelMode == ST_TUNNEL_MODE_INCLUDE
+        || ip::ValidTunnelIpv4Address(IpAddresses)
+        || ip::ValidTunnelIpv6Address(IpAddresses);
 }
 
 NTSTATUS
@@ -599,7 +607,7 @@ RegisterIpAddressesAtReady
     // However, if the VPN isn't active we can't enter the engaged state.
     //
 
-    if (!VpnActive(newIpAddresses))
+    if (!VpnActive(Context, newIpAddresses))
     {
         Context->IpAddresses = *newIpAddresses;
 
@@ -631,7 +639,7 @@ RegisterIpAddressesAtEngaged
     const ST_IP_ADDRESSES *newIpAddresses
 )
 {
-    if (!VpnActive(newIpAddresses))
+    if (!VpnActive(Context, newIpAddresses))
     {
         auto status = LeaveEngagedState(Context);
 
@@ -677,7 +685,7 @@ RegisterConfigurationAtReady
     // If VPN is not active just store new configuration and succeed.
     //
 
-    if (!VpnActive(&Context->IpAddresses))
+    if (!VpnActive(Context, &Context->IpAddresses))
     {
         auto oldConfiguration = Context->RegisteredImage.Instance;
 
@@ -866,13 +874,23 @@ Initialize
         return status;
     }
 
-    if (bufferLength != sizeof(ST_SUBLAYER_GUIDS))
+    if (bufferLength != sizeof(ST_INITIALIZE))
     {
         DbgPrint("Invalid data provided to IOCTL_ST_INITIALIZE\n");
         return STATUS_INVALID_PARAMETER;
     }
 
-    auto sublayerGuids = (ST_SUBLAYER_GUIDS*)buffer;
+    auto initialize = (ST_INITIALIZE*)buffer;
+
+    if (initialize->TunnelMode != ST_TUNNEL_MODE_EXCLUDE
+        && initialize->TunnelMode != ST_TUNNEL_MODE_INCLUDE)
+    {
+        DbgPrint("Invalid tunnel mode provided to IOCTL_ST_INITIALIZE\n");
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    auto sublayerGuids = &initialize->Sublayers;
+    auto tunnelMode = (ST_TUNNEL_MODE)initialize->TunnelMode;
 
     auto context = DeviceGetSplitTunnelContext(Device);
 
@@ -918,8 +936,9 @@ Initialize
     callbacks.QueryProcess = CallbackQueryProcess;
     callbacks.Context = context;
 
-    // Store sublayer GUIDs in device context
+    // Store sublayer GUIDs and mode in device context
     context->SublayerGuids = *sublayerGuids;
+    context->TunnelMode = tunnelMode;
 
     status = firewall::Initialize
     (
@@ -928,7 +947,8 @@ Initialize
         &callbacks,
         context->ProcessEventBroker,
         context->Eventing,
-        &context->SublayerGuids
+        &context->SublayerGuids,
+        tunnelMode
     );
 
     if (!NT_SUCCESS(status))

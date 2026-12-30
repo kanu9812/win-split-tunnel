@@ -22,7 +22,7 @@
 #pragma comment(lib, "iphlpapi.lib")
 
 
-static const wchar_t DriverSymbolicName[] = L"\\\\.\\MULLVADSPLITTUNNEL";
+static const wchar_t DriverSymbolicName[] = L"\\\\.\\OPENVPNAPPTUNNEL";
 HANDLE g_DriverHandle = INVALID_HANDLE_VALUE;
 
 std::vector<std::wstring> g_imagenames;
@@ -145,21 +145,38 @@ GUID ParseGuid(const std::wstring &guidStr)
 	return guid;
 }
 
-void ProcessInitialize(const std::wstring &baselineGuidStr, const std::wstring &dnsGuidStr)
+ST_TUNNEL_MODE ParseTunnelMode(const std::wstring &mode)
+{
+	if (0 == _wcsicmp(mode.c_str(), L"exclude"))
+	{
+		return ST_TUNNEL_MODE_EXCLUDE;
+	}
+
+	if (0 == _wcsicmp(mode.c_str(), L"include"))
+	{
+		return ST_TUNNEL_MODE_INCLUDE;
+	}
+
+	THROW_ERROR("Invalid tunnel mode, expected 'exclude' or 'include'");
+}
+
+void ProcessInitialize(const std::wstring &baselineGuidStr, const std::wstring &dnsGuidStr,
+	ST_TUNNEL_MODE tunnelMode)
 {
 	if (INVALID_HANDLE_VALUE == g_DriverHandle)
 	{
 		THROW_ERROR("Not connected to driver");
 	}
 
-	ST_SUBLAYER_GUIDS guids = { 0 };
-	guids.Baseline = ParseGuid(baselineGuidStr);
-	guids.Dns = ParseGuid(dnsGuidStr);
+	ST_INITIALIZE init = { 0 };
+	init.Sublayers.Baseline = ParseGuid(baselineGuidStr);
+	init.Sublayers.Dns = ParseGuid(dnsGuidStr);
+	init.TunnelMode = tunnelMode;
 
 	DWORD bytesReturned;
 
 	auto status = SendIoControl((DWORD)IOCTL_ST_INITIALIZE,
-		&guids, sizeof(guids), nullptr, 0, &bytesReturned);
+		&init, sizeof(init), nullptr, 0, &bytesReturned);
 
 	if (!status)
 	{
@@ -817,13 +834,13 @@ int main()
 
 			if (0 == _wcsicmp(tokens[0].c_str(), L"initialize"))
 			{
-				if (tokens.size() != 3)
+				if (tokens.size() != 4)
 				{
-					std::wcout << L"Usage: initialize <baseline-guid> <dns-guid>" << std::endl;
-					std::wcout << L"Example: initialize {c78056ff-2bc1-4211-aadd-7f358def202d} {60090787-cca1-4937-aace-51256ef481f3}" << std::endl;
+					std::wcout << L"Usage: initialize <baseline-guid> <dns-guid> <exclude|include>" << std::endl;
+					std::wcout << L"Example: initialize {c78056ff-2bc1-4211-aadd-7f358def202d} {60090787-cca1-4937-aace-51256ef481f3} include" << std::endl;
 					continue;
 				}
-				ProcessInitialize(tokens[1], tokens[2]);
+				ProcessInitialize(tokens[1], tokens[2], ParseTunnelMode(tokens[3]));
 				continue;
 			}
 
@@ -902,7 +919,8 @@ int main()
 				}
 
 				ProcessConnect();
-				ProcessInitialize(L"{c78056ff-2bc1-4211-aadd-7f358def202d}", L"{60090787-cca1-4937-aace-51256ef481f3}");
+				ProcessInitialize(L"{c78056ff-2bc1-4211-aadd-7f358def202d}", L"{60090787-cca1-4937-aace-51256ef481f3}",
+					ST_TUNNEL_MODE_EXCLUDE);
 				ProcessRegisterProcesses();
 				ProcessRegisterIps();
 

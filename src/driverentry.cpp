@@ -36,8 +36,8 @@ EVT_WDF_DRIVER_UNLOAD StEvtDriverUnload;
 
 #define ST_DEVICE_SECURITY_DESCRIPTOR SDDL_DEVOBJ_SYS_ALL_ADM_ALL
 
-#define ST_DEVICE_NAME_STRING L"\\Device\\MULLVADSPLITTUNNEL"
-#define ST_SYMBOLIC_NAME_STRING L"\\Global??\\MULLVADSPLITTUNNEL"
+#define ST_DEVICE_NAME_STRING L"\\Device\\OPENVPNAPPTUNNEL"
+#define ST_SYMBOLIC_NAME_STRING L"\\Global??\\OPENVPNAPPTUNNEL"
 
 constexpr size_t MAX_IO_BUFFER_SIZE = 100000000; // 100 MB
 
@@ -116,7 +116,7 @@ DriverEntry
 {
     WPP_INIT_TRACING(DriverObject, RegistryPath);
 
-    DbgPrint("Loading Mullvad split tunnel driver\n");
+    DbgPrint("Loading OpenVPN app tunnel driver\n");
 
     ExInitializeDriverRuntime(DrvRtPoolNxOptIn);
 
@@ -173,7 +173,7 @@ DriverEntry
     // All set.
     //
    
-    DbgPrint("Successfully loaded Mullvad split tunnel driver\n");
+    DbgPrint("Successfully loaded OpenVPN app tunnel driver\n");
 
     return STATUS_SUCCESS;
 }
@@ -725,7 +725,7 @@ StEvtDriverUnload
 {
     UNREFERENCED_PARAMETER(WdfDriver);
 
-    DbgPrint("Unloading Mullvad split tunnel driver\n");
+    DbgPrint("Unloading OpenVPN app tunnel driver\n");
 
     // The device object is necessarily set because this runs only if DriverEntry succeeded.
     NT_ASSERT(g_wdfDevice != nullptr);

@@ -13,7 +13,7 @@ pushd %OUTPUT_DIR%
 
 echo Cleaning driver package of old cruft
 
-rmdir /s /q mullvad-split-tunnel
+rmdir /s /q openvpn-app-tunnel
 
 popd
 

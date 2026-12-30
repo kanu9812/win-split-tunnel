@@ -42,11 +42,16 @@ struct ACTIVE_FILTERS
 	bool PermitNonTunnelIpv6;
 	bool BlockTunnelIpv4;
 	bool BlockTunnelIpv6;
+	bool BlockNonTunnelIpv4;
+	bool BlockNonTunnelIpv6;
 };
 
 struct CONTEXT
 {
 	bool SplittingEnabled;
+
+	// Fixed at initialization. Read by callouts without locking.
+	ST_TUNNEL_MODE TunnelMode;
 
 	ACTIVE_FILTERS ActiveFilters;
 

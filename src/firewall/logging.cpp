@@ -325,6 +325,7 @@ LogActivatedSplittingMode
 	(
 		static_cast<size_t>(SPLITTING_MODE::MODE_1) == 1
 		&& static_cast<size_t>(SPLITTING_MODE::MODE_9) == 9
+		&& static_cast<size_t>(SPLITTING_MODE::MODE_INCLUDE) == 10
 	);
 
 	DbgPrint("Activated splitting mode: %u\n", static_cast<size_t>(Mode));

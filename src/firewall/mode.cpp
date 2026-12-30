@@ -6,10 +6,16 @@ namespace firewall
 NTSTATUS
 DetermineSplittingMode
 (
+	ST_TUNNEL_MODE TunnelMode,
 	const ST_IP_ADDRESSES *IpAddresses,
 	SPLITTING_MODE *Mode
 )
 {
+	if (TunnelMode == ST_TUNNEL_MODE_INCLUDE)
+	{
+		*Mode = SPLITTING_MODE::MODE_INCLUDE;
+		return STATUS_SUCCESS;
+	}
 	const auto internetV4 = ip::ValidInternetIpv4Address(IpAddresses);
 	const auto internetV6 = ip::ValidInternetIpv6Address(IpAddresses);
 	const auto tunnelV4 = ip::ValidTunnelIpv4Address(IpAddresses);

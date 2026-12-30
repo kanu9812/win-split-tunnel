@@ -137,8 +137,12 @@ UnregisterCallout
 //
 // Implements redirection for non-TCP socket binds.
 // 
-// If a bind is attempted (or implied) with target inaddr_any or the tunnel interface,
-// we rewrite the bind to move it to the internet interface.
+// Exclude mode: if a bind is attempted (or implied) with target inaddr_any or the tunnel
+// interface, we rewrite the bind to move it to the internet interface.
+//
+// Include mode: any non-loopback bind not already on the tunnel interface is moved to the
+// tunnel interface. Families without a tunnel address are left alone; their traffic is
+// blocked in the auth layers.
 //
 // This has the unfortunate effect that client sockets which are not explicitly bound
 // to localhost are prevented from connecting to localhost.
@@ -217,17 +221,26 @@ RewriteBind
 	//
 
 	const bool ipv4 = FixedValues->layerId == FWPS_LAYER_ALE_BIND_REDIRECT_V4;
+	const bool include = (Context->TunnelMode == ST_TUNNEL_MODE_INCLUDE);
 
 	WdfSpinLockAcquire(Context->IpAddresses.Lock);
+
+	const auto &addresses = Context->IpAddresses.Addresses;
 
 	if (ipv4)
 	{
 		auto bindTarget = (SOCKADDR_IN*)&(bindRequest->localAddressAndPort);
 
-		if (IN4_IS_ADDR_UNSPECIFIED(&(bindTarget->sin_addr))
-			|| IN4_ADDR_EQUAL(&(bindTarget->sin_addr), &(Context->IpAddresses.Addresses.TunnelIpv4)))
+		const bool shouldRewrite = include
+			? (ip::ValidTunnelIpv4Address(&addresses)
+				&& !IN4_IS_ADDR_LOOPBACK(&(bindTarget->sin_addr))
+				&& !IN4_ADDR_EQUAL(&(bindTarget->sin_addr), &addresses.TunnelIpv4))
+			: (IN4_IS_ADDR_UNSPECIFIED(&(bindTarget->sin_addr))
+				|| IN4_ADDR_EQUAL(&(bindTarget->sin_addr), &addresses.TunnelIpv4));
+
+		if (shouldRewrite)
 		{
-			const auto newTarget = &Context->IpAddresses.Addresses.InternetIpv4;
+			const auto newTarget = include ? &addresses.TunnelIpv4 : &addresses.InternetIpv4;
 
 			LogBindRedirect(HANDLE(MetaValues->processId), bindTarget, newTarget);
 
@@ -241,11 +254,17 @@ RewriteBind
 		auto bindTarget = (SOCKADDR_IN6*)&(bindRequest->localAddressAndPort);
 
 		static const IN6_ADDR IN6_ADDR_ANY = { 0 };
-		
-		if (IN6_ADDR_EQUAL(&(bindTarget->sin6_addr), &IN6_ADDR_ANY)
-			|| IN6_ADDR_EQUAL(&(bindTarget->sin6_addr), &(Context->IpAddresses.Addresses.TunnelIpv6)))
+
+		const bool shouldRewrite = include
+			? (ip::ValidTunnelIpv6Address(&addresses)
+				&& !IN6_IS_ADDR_LOOPBACK(&(bindTarget->sin6_addr))
+				&& !IN6_ADDR_EQUAL(&(bindTarget->sin6_addr), &addresses.TunnelIpv6))
+			: (IN6_ADDR_EQUAL(&(bindTarget->sin6_addr), &IN6_ADDR_ANY)
+				|| IN6_ADDR_EQUAL(&(bindTarget->sin6_addr), &addresses.TunnelIpv6));
+
+		if (shouldRewrite)
 		{
-			const auto newTarget = &Context->IpAddresses.Addresses.InternetIpv6;
+			const auto newTarget = include ? &addresses.TunnelIpv6 : &addresses.InternetIpv6;
 
 			LogBindRedirect(HANDLE(MetaValues->processId), bindTarget, newTarget);
 
@@ -493,6 +512,13 @@ RewriteConnection
 	//
 
 	const bool ipv4 = FixedValues->layerId == FWPS_LAYER_ALE_CONNECT_REDIRECT_V4;
+	const bool include = (Context->TunnelMode == ST_TUNNEL_MODE_INCLUDE);
+
+	//
+	// Exclude mode moves connections to the internet interface, include mode to the tunnel.
+	//
+	const auto &overrideIpv4 = include ? ipAddresses.TunnelIpv4 : ipAddresses.InternetIpv4;
+	const auto &overrideIpv6 = include ? ipAddresses.TunnelIpv6 : ipAddresses.InternetIpv6;
 
 	if (ipv4)
 	{
@@ -505,8 +531,16 @@ RewriteConnection
 		auto localAddress = reinterpret_cast<const IN_ADDR*>(&rawLocalAddress);
 		auto remoteAddress = reinterpret_cast<const IN_ADDR*>(&rawRemoteAddress);
 
-		const auto shouldRedirect = IN4_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv4)
-			|| !LocalAddress(remoteAddress);
+		//
+		// Include mode tunnels everything but loopback, LAN included. Families without a tunnel
+		// address are left alone; their traffic is blocked in the auth layers.
+		//
+		const auto shouldRedirect = include
+			? (ip::ValidTunnelIpv4Address(&ipAddresses)
+				&& !IN4_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv4)
+				&& !IN4_IS_ADDR_LOOPBACK(remoteAddress))
+			: (IN4_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv4)
+				|| !LocalAddress(remoteAddress));
 
 		const auto localPort = FixedValues->incomingValue[
 			FWPS_FIELD_ALE_CONNECT_REDIRECT_V4_IP_LOCAL_PORT].value.uint16;
@@ -533,7 +567,7 @@ RewriteConnection
 			HANDLE(MetaValues->processId),
 			localAddress,
 			localPort,
-			&ipAddresses.InternetIpv4,
+			&overrideIpv4,
 			remoteAddress,
 			remotePort
 		);
@@ -546,8 +580,12 @@ RewriteConnection
 		auto remoteAddress = reinterpret_cast<const IN6_ADDR*>(FixedValues->incomingValue[
 			FWPS_FIELD_ALE_CONNECT_REDIRECT_V6_IP_REMOTE_ADDRESS].value.byteArray16);
 
-		const auto shouldRedirect = IN6_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv6)
-			|| !LocalAddress(remoteAddress);
+		const auto shouldRedirect = include
+			? (ip::ValidTunnelIpv6Address(&ipAddresses)
+				&& !IN6_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv6)
+				&& !IN6_IS_ADDR_LOOPBACK(remoteAddress))
+			: (IN6_ADDR_EQUAL(localAddress, &ipAddresses.TunnelIpv6)
+				|| !LocalAddress(remoteAddress));
 
 		const auto localPort = FixedValues->incomingValue[
 			FWPS_FIELD_ALE_CONNECT_REDIRECT_V6_IP_LOCAL_PORT].value.uint16;
@@ -574,14 +612,14 @@ RewriteConnection
 			HANDLE(MetaValues->processId),
 			localAddress,
 			localPort,
-			&ipAddresses.InternetIpv6,
+			&overrideIpv6,
 			remoteAddress,
 			remotePort
 		);
 	}
 
 	//
-	// Patch local address to force connection off of tunnel interface.
+	// Patch local address to force connection onto the selected interface.
 	//
 
 	UINT64 classifyHandle = 0;
@@ -647,12 +685,12 @@ RewriteConnection
 	if (ipv4)
 	{
 		auto localDetails = (SOCKADDR_IN*)&connectRequest->localAddressAndPort;
-		localDetails->sin_addr = ipAddresses.InternetIpv4;
+		localDetails->sin_addr = overrideIpv4;
 	}
 	else
 	{
 		auto localDetails = (SOCKADDR_IN6*)&connectRequest->localAddressAndPort;
-		localDetails->sin6_addr = ipAddresses.InternetIpv6;
+		localDetails->sin6_addr = overrideIpv6;
 	}
 
 	ClassificationApplySoftPermit(ClassifyOut);
@@ -671,9 +709,11 @@ Cleanup_handle:
 //
 // Adjust properties on new TCP connections.
 //
-// If an app is marked for splitting, and if a new connection is explicitly made on the
-// tunnel interface, or can be assumed to be routed through the tunnel interface,
+// Exclude mode: if an app is marked for splitting, and if a new connection is explicitly made
+// on the tunnel interface, or can be assumed to be routed through the tunnel interface,
 // then move the connection to the Internet connected interface (LAN interface usually).
+//
+// Include mode: move every non-loopback connection of an included app onto the tunnel interface.
 //
 // FWPS_LAYER_ALE_CONNECT_REDIRECT_V4
 // FWPS_LAYER_ALE_CONNECT_REDIRECT_V6
@@ -1201,7 +1241,7 @@ RegisterCalloutClassifyBindTx
 		CalloutClassifyBind,
 		&ST_FW_CALLOUT_CLASSIFY_BIND_IPV4_KEY,
 		&FWPM_LAYER_ALE_BIND_REDIRECT_V4,
-		L"Mullvad Split Tunnel Bind Redirect Callout (IPv4)",
+		L"OpenVPN App Tunnel Bind Redirect Callout (IPv4)",
 		L"Redirects certain binds away from tunnel interface"
 	);
 
@@ -1217,7 +1257,7 @@ RegisterCalloutClassifyBindTx
 		CalloutClassifyBind,
 		&ST_FW_CALLOUT_CLASSIFY_BIND_IPV6_KEY,
 		&FWPM_LAYER_ALE_BIND_REDIRECT_V6,
-		L"Mullvad Split Tunnel Bind Redirect Callout (IPv6)",
+		L"OpenVPN App Tunnel Bind Redirect Callout (IPv6)",
 		L"Redirects certain binds away from tunnel interface"
 	);
 
@@ -1264,7 +1304,7 @@ RegisterCalloutClassifyConnectTx
 		CalloutClassifyConnect,
 		&ST_FW_CALLOUT_CLASSIFY_CONNECT_IPV4_KEY,
 		&FWPM_LAYER_ALE_CONNECT_REDIRECT_V4,
-		L"Mullvad Split Tunnel Connect Redirect Callout (IPv4)",
+		L"OpenVPN App Tunnel Connect Redirect Callout (IPv4)",
 		L"Adjusts properties on new network connections"
 	);
 
@@ -1280,7 +1320,7 @@ RegisterCalloutClassifyConnectTx
 		CalloutClassifyConnect,
 		&ST_FW_CALLOUT_CLASSIFY_CONNECT_IPV6_KEY,
 		&FWPM_LAYER_ALE_CONNECT_REDIRECT_V6,
-		L"Mullvad Split Tunnel Connect Redirect Callout (IPv6)",
+		L"OpenVPN App Tunnel Connect Redirect Callout (IPv6)",
 		L"Adjusts properties on new network connections"
 	);
 
@@ -1327,7 +1367,7 @@ RegisterCalloutPermitSplitAppsTx
 		CalloutPermitSplitApps,
 		&ST_FW_CALLOUT_PERMIT_SPLIT_APPS_IPV4_CONN_KEY,
 		&FWPM_LAYER_ALE_AUTH_CONNECT_V4,
-		L"Mullvad Split Tunnel Permitting Callout (IPv4)",
+		L"OpenVPN App Tunnel Permitting Callout (IPv4)",
 		L"Permits selected connections outside the tunnel"
 	);
 
@@ -1343,7 +1383,7 @@ RegisterCalloutPermitSplitAppsTx
 		CalloutPermitSplitApps,
 		&ST_FW_CALLOUT_PERMIT_SPLIT_APPS_IPV4_RECV_KEY,
 		&FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
-		L"Mullvad Split Tunnel Permitting Callout (IPv4)",
+		L"OpenVPN App Tunnel Permitting Callout (IPv4)",
 		L"Permits selected connections outside the tunnel"
 	);
 
@@ -1361,7 +1401,7 @@ RegisterCalloutPermitSplitAppsTx
 		CalloutPermitSplitApps,
 		&ST_FW_CALLOUT_PERMIT_SPLIT_APPS_IPV6_CONN_KEY,
 		&FWPM_LAYER_ALE_AUTH_CONNECT_V6,
-		L"Mullvad Split Tunnel Permitting Callout (IPv6)",
+		L"OpenVPN App Tunnel Permitting Callout (IPv6)",
 		L"Permits selected connections outside the tunnel"
 	);
 
@@ -1379,7 +1419,7 @@ RegisterCalloutPermitSplitAppsTx
 		CalloutPermitSplitApps,
 		&ST_FW_CALLOUT_PERMIT_SPLIT_APPS_IPV6_RECV_KEY,
 		&FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
-		L"Mullvad Split Tunnel Permitting Callout (IPv6)",
+		L"OpenVPN App Tunnel Permitting Callout (IPv6)",
 		L"Permits selected connections outside the tunnel"
 	);
 
@@ -1432,7 +1472,7 @@ RegisterCalloutBlockSplitAppsTx
 		CalloutBlockSplitApps,
 		&ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV4_CONN_KEY,
 		&FWPM_LAYER_ALE_AUTH_CONNECT_V4,
-		L"Mullvad Split Tunnel Blocking Callout (IPv4)",
+		L"OpenVPN App Tunnel Blocking Callout (IPv4)",
 		L"Blocks unwanted connections in relation to splitting"
 	);
 
@@ -1448,7 +1488,7 @@ RegisterCalloutBlockSplitAppsTx
 		CalloutBlockSplitApps,
 		&ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV4_RECV_KEY,
 		&FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
-		L"Mullvad Split Tunnel Blocking Callout (IPv4)",
+		L"OpenVPN App Tunnel Blocking Callout (IPv4)",
 		L"Blocks unwanted connections in relation to splitting"
 	);
 
@@ -1466,7 +1506,7 @@ RegisterCalloutBlockSplitAppsTx
 		CalloutBlockSplitApps,
 		&ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_CONN_KEY,
 		&FWPM_LAYER_ALE_AUTH_CONNECT_V6,
-		L"Mullvad Split Tunnel Blocking Callout (IPv6)",
+		L"OpenVPN App Tunnel Blocking Callout (IPv6)",
 		L"Blocks unwanted connections in relation to splitting"
 	);
 
@@ -1484,7 +1524,7 @@ RegisterCalloutBlockSplitAppsTx
 		CalloutBlockSplitApps,
 		&ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_RECV_KEY,
 		&FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
-		L"Mullvad Split Tunnel Blocking Callout (IPv6)",
+		L"OpenVPN App Tunnel Blocking Callout (IPv6)",
 		L"Blocks unwanted connections in relation to splitting"
 	);
 

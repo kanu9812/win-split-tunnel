@@ -3,6 +3,7 @@
 #include <wdm.h>
 #include <wdf.h>
 #include "../ipaddr.h"
+#include "../defs/initialize.h"
 
 namespace firewall
 {
@@ -37,12 +38,17 @@ enum class SPLITTING_MODE
 	MODE_8,
 
 	// Block tunnel IPv6, Permit non-tunnel IPv4
-	MODE_9
+	MODE_9,
+
+	// Include mode: tunnel selected apps, block their non-tunnel traffic.
+	// Valid with any combination of tunnel addresses, including none.
+	MODE_INCLUDE
 };
 
 NTSTATUS
 DetermineSplittingMode
 (
+	ST_TUNNEL_MODE TunnelMode,
 	const ST_IP_ADDRESSES *IpAddresses,
 	SPLITTING_MODE *Mode
 );

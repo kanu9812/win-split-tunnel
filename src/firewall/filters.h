@@ -175,4 +175,44 @@ RemoveFilterBlockTunnelIpv6Tx
 	HANDLE WfpSession
 );
 
+//
+// RegisterFilterBlockNonTunnelIpv4Tx()
+//
+// Include mode: block all non-loopback IPv4 traffic outside the tunnel for apps using the tunnel.
+// Pass NULL for TunnelIp when the tunnel has no IPv4 address; all non-loopback IPv4 traffic
+// of those apps is then blocked.
+//
+NTSTATUS
+RegisterFilterBlockNonTunnelIpv4Tx
+(
+	HANDLE WfpSession,
+	const IN_ADDR *TunnelIp,
+	const GUID *BaselineSublayerKey
+);
+
+NTSTATUS
+RemoveFilterBlockNonTunnelIpv4Tx
+(
+	HANDLE WfpSession
+);
+
+//
+// RegisterFilterBlockNonTunnelIpv6Tx()
+//
+// Refer comment on corresponding function for IPv4.
+//
+NTSTATUS
+RegisterFilterBlockNonTunnelIpv6Tx
+(
+	HANDLE WfpSession,
+	const IN6_ADDR *TunnelIp,
+	const GUID *BaselineSublayerKey
+);
+
+NTSTATUS
+RemoveFilterBlockNonTunnelIpv6Tx
+(
+	HANDLE WfpSession
+);
+
 } // namespace firewall

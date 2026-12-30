@@ -44,6 +44,12 @@ struct APP_FILTERS_CONTEXT
 	// Sublayer GUIDs for filter registration
 	GUID BaselineSublayerKey;
 
+	//
+	// Exclude mode: entries block an app's connections inside the tunnel.
+	// Include mode: entries block an app's connections outside the tunnel.
+	//
+	bool IncludeMode;
+
 	LIST_ENTRY BlockedTunnelConnections;
 
 	LIST_ENTRY TransactionEvents;
@@ -346,7 +352,7 @@ AddTunnelBlockFiltersTx
 
 		FWPM_FILTER0 filter = { 0 };
 
-		const auto FilterNameOutboundIpv4 = L"Mullvad Split Tunnel In-Tunnel Blocking Filter (Outbound IPv4)";
+		const auto FilterNameOutboundIpv4 = L"OpenVPN App Tunnel In-Tunnel Blocking Filter (Outbound IPv4)";
 		const auto FilterDescription = L"Blocks existing connections in the tunnel";
 
 		filter.displayData.name = const_cast<wchar_t*>(FilterNameOutboundIpv4);
@@ -394,7 +400,7 @@ AddTunnelBlockFiltersTx
 		// Register inbound IPv4 filter.
 		//
 
-		const auto FilterNameInboundIpv4 = L"Mullvad Split Tunnel In-Tunnel Blocking Filter (Inbound IPv4)";
+		const auto FilterNameInboundIpv4 = L"OpenVPN App Tunnel In-Tunnel Blocking Filter (Inbound IPv4)";
 
 		RtlZeroMemory(&filter.filterKey, sizeof(filter.filterKey));
 		filter.displayData.name = const_cast<wchar_t*>(FilterNameInboundIpv4);
@@ -422,7 +428,7 @@ AddTunnelBlockFiltersTx
 
 		FWPM_FILTER0 filter = { 0 };
 
-		const auto FilterNameOutboundIpv6 = L"Mullvad Split Tunnel In-Tunnel Blocking Filter (Outbound IPv6)";
+		const auto FilterNameOutboundIpv6 = L"OpenVPN App Tunnel In-Tunnel Blocking Filter (Outbound IPv6)";
 		const auto FilterDescription = L"Blocks existing connections in the tunnel";
 
 		filter.displayData.name = const_cast<wchar_t*>(FilterNameOutboundIpv6);
@@ -470,7 +476,7 @@ AddTunnelBlockFiltersTx
 		// Register inbound IPv6 filter.
 		//
 
-		const auto FilterNameInboundIpv6 = L"Mullvad Split Tunnel In-Tunnel Blocking Filter (Inbound IPv6)";
+		const auto FilterNameInboundIpv6 = L"OpenVPN App Tunnel In-Tunnel Blocking Filter (Inbound IPv6)";
 
 		RtlZeroMemory(&filter.filterKey, sizeof(filter.filterKey));
 		filter.displayData.name = const_cast<wchar_t*>(FilterNameInboundIpv6);
@@ -486,6 +492,151 @@ AddTunnelBlockFiltersTx
 	}
 
 	status = STATUS_SUCCESS;
+
+Cleanup:
+
+	ExFreePoolWithTag(appIdPayload, ST_POOL_TAG);
+
+	return status;
+}
+
+//
+// AddNonTunnelBlockFiltersTx()
+//
+// Include mode counterpart of AddTunnelBlockFiltersTx().
+//
+// Filters are always registered for both address families: a family without a tunnel address
+// has no legitimate traffic for an included app, so every non-loopback connection matches.
+//
+NTSTATUS
+AddNonTunnelBlockFiltersTx
+(
+	HANDLE WfpSession,
+	const LOWER_UNICODE_STRING *ImageName,
+	const IN_ADDR *TunnelIpv4,
+	const IN6_ADDR *TunnelIpv6,
+	UINT64 *OutboundFilterIdV4,
+	UINT64 *InboundFilterIdV4,
+	UINT64 *OutboundFilterIdV6,
+	UINT64 *InboundFilterIdV6,
+	const GUID *BaselineSublayerKey
+)
+{
+	FWP_BYTE_BLOB *appIdPayload;
+
+	auto status = CustomGetAppIdFromFileName(ImageName, &appIdPayload);
+
+	if (!NT_SUCCESS(status))
+	{
+		return status;
+	}
+
+	FWPM_FILTER0 filter = { 0 };
+
+	const auto FilterDescription = L"Blocks existing connections outside the tunnel";
+
+	filter.displayData.description = const_cast<wchar_t*>(FilterDescription);
+	filter.flags = FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT | FWPM_FILTER_FLAG_HAS_PROVIDER_CONTEXT;
+	filter.providerKey = const_cast<GUID*>(&ST_FW_PROVIDER_KEY);
+	filter.subLayerKey = *BaselineSublayerKey;
+	filter.weight.type = FWP_UINT64;
+	filter.weight.uint64 = const_cast<UINT64*>(&ST_MAX_FILTER_WEIGHT);
+	filter.action.type = FWP_ACTION_CALLOUT_UNKNOWN;
+	filter.providerContextKey = ST_FW_PROVIDER_CONTEXT_KEY;
+
+	//
+	// Conditions are:
+	//
+	// APP_ID == ImageName
+	// FLAGS has no IS_LOOPBACK
+	// LOCAL_ADDRESS != TunnelIp (only if the family has a tunnel address)
+	//
+
+	FWPM_FILTER_CONDITION0 cond[3];
+
+	cond[0].fieldKey = FWPM_CONDITION_ALE_APP_ID;
+	cond[0].matchType = FWP_MATCH_EQUAL;
+	cond[0].conditionValue.type = FWP_BYTE_BLOB_TYPE;
+	cond[0].conditionValue.byteBlob = appIdPayload;
+
+	cond[1].fieldKey = FWPM_CONDITION_FLAGS;
+	cond[1].matchType = FWP_MATCH_FLAGS_NONE_SET;
+	cond[1].conditionValue.type = FWP_UINT32;
+	cond[1].conditionValue.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK;
+
+	cond[2].fieldKey = FWPM_CONDITION_IP_LOCAL_ADDRESS;
+	cond[2].matchType = FWP_MATCH_NOT_EQUAL;
+
+	filter.filterCondition = cond;
+
+	//
+	// IPv4.
+	//
+
+	if (TunnelIpv4 != NULL)
+	{
+		cond[2].conditionValue.type = FWP_UINT32;
+		cond[2].conditionValue.uint32 = RtlUlongByteSwap(TunnelIpv4->s_addr);
+		filter.numFilterConditions = 3;
+	}
+	else
+	{
+		filter.numFilterConditions = 2;
+	}
+
+	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Outbound IPv4)");
+	filter.layerKey = FWPM_LAYER_ALE_AUTH_CONNECT_V4;
+	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV4_CONN_KEY;
+
+	status = FwpmFilterAdd0(WfpSession, &filter, NULL, OutboundFilterIdV4);
+
+	if (!NT_SUCCESS(status))
+	{
+		goto Cleanup;
+	}
+
+	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Inbound IPv4)");
+	filter.layerKey = FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4;
+	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV4_RECV_KEY;
+
+	status = FwpmFilterAdd0(WfpSession, &filter, NULL, InboundFilterIdV4);
+
+	if (!NT_SUCCESS(status))
+	{
+		goto Cleanup;
+	}
+
+	//
+	// IPv6.
+	//
+
+	if (TunnelIpv6 != NULL)
+	{
+		cond[2].conditionValue.type = FWP_BYTE_ARRAY16_TYPE;
+		cond[2].conditionValue.byteArray16 = (FWP_BYTE_ARRAY16*)TunnelIpv6->u.Byte;
+		filter.numFilterConditions = 3;
+	}
+	else
+	{
+		filter.numFilterConditions = 2;
+	}
+
+	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Outbound IPv6)");
+	filter.layerKey = FWPM_LAYER_ALE_AUTH_CONNECT_V6;
+	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_CONN_KEY;
+
+	status = FwpmFilterAdd0(WfpSession, &filter, NULL, OutboundFilterIdV6);
+
+	if (!NT_SUCCESS(status))
+	{
+		goto Cleanup;
+	}
+
+	filter.displayData.name = const_cast<wchar_t*>(L"OpenVPN App Tunnel Non-Tunnel Blocking Filter (Inbound IPv6)");
+	filter.layerKey = FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6;
+	filter.action.calloutKey = ST_FW_CALLOUT_BLOCK_SPLIT_APPS_IPV6_RECV_KEY;
+
+	status = FwpmFilterAdd0(WfpSession, &filter, NULL, InboundFilterIdV6);
 
 Cleanup:
 
@@ -692,6 +843,15 @@ FreeList
 	}
 }
 
+AddBlockFiltersFunc
+SelectBlocker
+(
+	const APP_FILTERS_CONTEXT *Context
+)
+{
+	return Context->IncludeMode ? AddNonTunnelBlockFiltersTx : AddTunnelBlockFiltersTx;
+}
+
 } // anonymous namespace
 
 NTSTATUS
@@ -699,7 +859,8 @@ Initialize
 (
 	HANDLE WfpSession,
 	void **Context,
-	const GUID *BaselineSublayerKey
+	const GUID *BaselineSublayerKey,
+	bool IncludeMode
 )
 {
 	auto context = (APP_FILTERS_CONTEXT*)
@@ -712,6 +873,7 @@ Initialize
 
 	context->WfpSession = WfpSession;
 	context->BaselineSublayerKey = *BaselineSublayerKey;
+	context->IncludeMode = IncludeMode;
 
 	InitializeListHead(&context->BlockedTunnelConnections);
 
@@ -928,12 +1090,12 @@ RegisterFilterBlockAppTunnelTrafficTx2
 	const IN6_ADDR *TunnelIpv6
 )
 {
-	if (TunnelIpv4 == NULL && TunnelIpv6 == NULL)
+	auto context = (APP_FILTERS_CONTEXT*)Context;
+
+	if (!context->IncludeMode && TunnelIpv4 == NULL && TunnelIpv6 == NULL)
 	{
 		return STATUS_INVALID_PARAMETER;
 	}
-
-	auto context = (APP_FILTERS_CONTEXT*)Context;
 
 	auto existingEntry = FindBlockConnectionsEntry(&context->BlockedTunnelConnections, ImageName);
 
@@ -961,7 +1123,7 @@ RegisterFilterBlockAppTunnelTrafficTx2
 		ImageName,
 		TunnelIpv4,
 		TunnelIpv6,
-		AddTunnelBlockFiltersTx,
+		SelectBlocker(context),
 		&entry,
 		&context->BaselineSublayerKey
 	);
@@ -1156,7 +1318,7 @@ UpdateFiltersTx2
 			&entry->ImageName,
 			TunnelIpv4,
 			TunnelIpv6,
-			AddTunnelBlockFiltersTx,
+			SelectBlocker(context),
 			&newEntry,
 			&context->BaselineSublayerKey
 		);

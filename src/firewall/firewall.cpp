@@ -71,7 +71,7 @@ ConfigureWfpTx
 {
 	FWPM_PROVIDER0 provider = { 0 };
 
-	const auto ProviderName = L"Mullvad Split Tunnel";
+	const auto ProviderName = L"OpenVPN App Tunnel";
 	const auto ProviderDescription = L"Manages filters and callouts that aid in implementing split tunneling";
 
 	provider.providerKey = ST_FW_PROVIDER_KEY;
@@ -87,7 +87,7 @@ ConfigureWfpTx
 
 	FWPM_PROVIDER_CONTEXT1 pc = { 0 };
 
-	const auto ProviderContextName = L"Mullvad Split Tunnel Provider Context";
+	const auto ProviderContextName = L"OpenVPN App Tunnel Provider Context";
 	const auto ProviderContextDescription = L"Exposes context data to callouts";
 
 	FWP_BYTE_BLOB blob = { .size = sizeof(CONTEXT*), .data = (UINT8*)&Context };
@@ -344,6 +344,8 @@ ResetStructure
 	ActiveFilters->BlockTunnelIpv6 = false;
 	ActiveFilters->PermitNonTunnelIpv4 = false;
 	ActiveFilters->PermitNonTunnelIpv6 = false;
+	ActiveFilters->BlockNonTunnelIpv4 = false;
+	ActiveFilters->BlockNonTunnelIpv6 = false;
 }
 
 //
@@ -664,6 +666,61 @@ RegisterFiltersForModeTx
 
 			return STATUS_SUCCESS;
 		}
+		case SPLITTING_MODE::MODE_INCLUDE:
+		{
+			//
+			// Redirect filters move included apps onto the tunnel for each family that has
+			// a tunnel address. Block filters catch everything that still ends up outside the
+			// tunnel, including all traffic while the tunnel is down.
+			//
+
+			const auto tunnelV4 = ip::ValidTunnelIpv4Address(IpAddresses);
+			const auto tunnelV6 = ip::ValidTunnelIpv6Address(IpAddresses);
+
+			if (tunnelV4)
+			{
+				RFFM_SUCCEED_OR_RETURN
+				(
+					RegisterFilterBindRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
+					&ActiveFilters->BindRedirectIpv4
+				);
+
+				RFFM_SUCCEED_OR_RETURN
+				(
+					RegisterFilterConnectRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
+					&ActiveFilters->ConnectRedirectIpv4
+				);
+			}
+
+			if (tunnelV6)
+			{
+				RFFM_SUCCEED_OR_RETURN
+				(
+					RegisterFilterBindRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
+					&ActiveFilters->BindRedirectIpv6
+				);
+
+				RFFM_SUCCEED_OR_RETURN
+				(
+					RegisterFilterConnectRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
+					&ActiveFilters->ConnectRedirectIpv6
+				);
+			}
+
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterBlockNonTunnelIpv4Tx(WfpSession, tunnelV4 ? &IpAddresses->TunnelIpv4 : NULL, BaselineSublayerKey),
+				&ActiveFilters->BlockNonTunnelIpv4
+			);
+
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterBlockNonTunnelIpv6Tx(WfpSession, tunnelV6 ? &IpAddresses->TunnelIpv6 : NULL, BaselineSublayerKey),
+				&ActiveFilters->BlockNonTunnelIpv6
+			);
+
+			return STATUS_SUCCESS;
+		}
 	};
 
 	DbgPrint("Non-actionable SPLITTING_MODE argument\n");
@@ -744,6 +801,22 @@ RemoveActiveFiltersTx
 		);
 	}
 
+	if (ActiveFilters->BlockNonTunnelIpv4)
+	{
+		RAF_SUCCEED_OR_RETURN
+		(
+			RemoveFilterBlockNonTunnelIpv4Tx(WfpSession)
+		);
+	}
+
+	if (ActiveFilters->BlockNonTunnelIpv6)
+	{
+		RAF_SUCCEED_OR_RETURN
+		(
+			RemoveFilterBlockNonTunnelIpv6Tx(WfpSession)
+		);
+	}
+
 	return STATUS_SUCCESS;
 }
 
@@ -796,6 +869,20 @@ SelectTunnelAddresses
 
 			return STATUS_SUCCESS;
 		}
+		case SPLITTING_MODE::MODE_INCLUDE:
+		{
+			if (ip::ValidTunnelIpv4Address(IpAddresses))
+			{
+				AddressPointers->TunnelIpv4 = &IpAddresses->TunnelIpv4;
+			}
+
+			if (ip::ValidTunnelIpv6Address(IpAddresses))
+			{
+				AddressPointers->TunnelIpv6 = &IpAddresses->TunnelIpv6;
+			}
+
+			return STATUS_SUCCESS;
+		}
 	};
 
 	DbgPrint("Non-actionable SPLITTING_MODE argument\n");
@@ -841,7 +928,7 @@ AddAleReauthorizationFiltersTx
 
 	FWPM_FILTER0 filter = { 0 };
 
-	const auto FilterName = L"Mullvad Split Tunnel ALE reauthorization filter";
+	const auto FilterName = L"OpenVPN App Tunnel ALE reauthorization filter";
 	const auto FilterDescription = L"Forces an ALE reauthorization to occur";
 
 	filter.displayData.name = const_cast<wchar_t*>(FilterName);
@@ -974,7 +1061,8 @@ Initialize
 	const CALLBACKS *Callbacks,
 	procbroker::CONTEXT *ProcessEventBroker,
 	eventing::CONTEXT *Eventing,
-	const ST_SUBLAYER_GUIDS *SublayerGuids
+	const ST_SUBLAYER_GUIDS *SublayerGuids,
+	ST_TUNNEL_MODE TunnelMode
 )
 {
 	auto context = (CONTEXT*)ExAllocatePoolUninitialized(NonPagedPool, sizeof(CONTEXT), ST_POOL_TAG);
@@ -989,6 +1077,7 @@ Initialize
 	context->Callbacks = *Callbacks;
 	context->Eventing = Eventing;
 	context->SublayerGuids = *SublayerGuids;
+	context->TunnelMode = TunnelMode;
 
     auto status = WdfSpinLockCreate(WDF_NO_OBJECT_ATTRIBUTES, &context->IpAddresses.Lock);
 
@@ -1050,7 +1139,13 @@ Initialize
 		goto Abort_destroy_session;
 	}
 
-	status = appfilters::Initialize(context->WfpSession, &context->AppFiltersContext, &context->SublayerGuids.Baseline);
+	status = appfilters::Initialize
+	(
+		context->WfpSession,
+		&context->AppFiltersContext,
+		&context->SublayerGuids.Baseline,
+		TunnelMode == ST_TUNNEL_MODE_INCLUDE
+	);
 
 	if (!NT_SUCCESS(status))
 	{
@@ -1215,6 +1310,7 @@ EnableSplitting
 
 	auto status = DetermineSplittingMode
 	(
+		Context->TunnelMode,
 		&Context->IpAddresses.Addresses,
 		&Context->IpAddresses.SplittingMode
 	);
@@ -1363,7 +1459,7 @@ RegisterUpdatedIpAddresses
 
 	SPLITTING_MODE newMode;
 
-	auto status = DetermineSplittingMode(IpAddresses, &newMode);
+	auto status = DetermineSplittingMode(Context->TunnelMode, IpAddresses, &newMode);
 
 	if (!NT_SUCCESS(status))
 	{

@@ -3,6 +3,7 @@
 #include <wdf.h>
 #include "ipaddr.h"
 #include "defs/sublayer.h"
+#include "defs/initialize.h"
 #include "containers.h"
 #include "defs/state.h"
 #include "firewall/firewall.h"
@@ -30,6 +31,9 @@ typedef struct tag_ST_DEVICE_CONTEXT
 
 	// Sublayer GUIDs provided by the client and used when registering filters.
 	ST_SUBLAYER_GUIDS SublayerGuids;
+
+	// Fixed at initialization.
+	ST_TUNNEL_MODE TunnelMode;
 
 	PROCESS_REGISTRY_MGMT ProcessRegistry;
 

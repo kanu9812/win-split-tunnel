@@ -673,39 +673,37 @@ RegisterFiltersForModeTx
 			// a tunnel address. Block filters catch everything that still ends up outside the
 			// tunnel, including all traffic while the tunnel is down.
 			//
+			// Redirect filters are registered for both families even without a tunnel address:
+			// their callouts pend requests from not yet classified processes, so a freshly
+			// started included app cannot connect before it is known to be included.
+			//
 
 			const auto tunnelV4 = ip::ValidTunnelIpv4Address(IpAddresses);
 			const auto tunnelV6 = ip::ValidTunnelIpv6Address(IpAddresses);
 
-			if (tunnelV4)
-			{
-				RFFM_SUCCEED_OR_RETURN
-				(
-					RegisterFilterBindRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
-					&ActiveFilters->BindRedirectIpv4
-				);
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterBindRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
+				&ActiveFilters->BindRedirectIpv4
+			);
 
-				RFFM_SUCCEED_OR_RETURN
-				(
-					RegisterFilterConnectRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
-					&ActiveFilters->ConnectRedirectIpv4
-				);
-			}
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterConnectRedirectIpv4Tx(WfpSession, BaselineSublayerKey),
+				&ActiveFilters->ConnectRedirectIpv4
+			);
 
-			if (tunnelV6)
-			{
-				RFFM_SUCCEED_OR_RETURN
-				(
-					RegisterFilterBindRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
-					&ActiveFilters->BindRedirectIpv6
-				);
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterBindRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
+				&ActiveFilters->BindRedirectIpv6
+			);
 
-				RFFM_SUCCEED_OR_RETURN
-				(
-					RegisterFilterConnectRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
-					&ActiveFilters->ConnectRedirectIpv6
-				);
-			}
+			RFFM_SUCCEED_OR_RETURN
+			(
+				RegisterFilterConnectRedirectIpv6Tx(WfpSession, BaselineSublayerKey),
+				&ActiveFilters->ConnectRedirectIpv6
+			);
 
 			RFFM_SUCCEED_OR_RETURN
 			(
